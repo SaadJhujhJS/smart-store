@@ -1,8 +1,9 @@
+require('dotenv').config();
 const express = require('express');
 const connectDB = require('./config/db');
 const cors = require('cors');
-require('dotenv').config();
-
+const stripe = require("./config/stripe");
+const paymentRoutes = require("./routes/paymentRoutes");
 connectDB(); // Call the function to connect to the database
 
 const app = express();
@@ -12,6 +13,41 @@ app.use(cors({
   origin: ['http://localhost:3000', 'http://127.0.0.1:3000', process.env.FRONTEND_URL],
   credentials: true
 }));
+
+app.post(
+  "/api/payment/webhook",
+  express.raw({ type: "application/json" }),
+  async (req, res) => {
+    const signature = req.headers["stripe-signature"];
+
+    let event;
+
+    try {
+      event = stripe.webhooks.constructEvent(
+        req.body,
+        signature,
+        process.env.STRIPE_WEBHOOK_SECRET
+      );
+    } catch (error) {
+      return res.status(400).send(`Webhook Error: ${error.message}`);
+    }
+
+    if (event.type === "checkout.session.completed") {
+      const session = event.data.object;
+
+      console.log("Payment successful:", session.id);
+
+      // Update your MongoDB order here
+      // Example:
+      // await Order.findOneAndUpdate(
+      //   { stripeSessionId: session.id },
+      //   { paymentStatus: "paid" }
+      // );
+    }
+
+    res.json({ received: true });
+  }
+);
 
 app.use(express.json()); // Middleware to parse JSON bodies
 app.use(express.urlencoded({ extended: true })); // Middleware to parse URL-encoded bodies
@@ -24,6 +60,7 @@ app.use('/api/auth', require('./routes/authRoutes')); // Use auth routes
 app.use('/api/products', require('./routes/productRoutes')); // Use product routes
 app.use('/api/orders', require('./routes/orderRoutes')); // Use order routes
 app.use('/api/analytics', require('./routes/analyticsRoutes')); // Use analytics routes
+app.use("/api/payment", paymentRoutes); // Use payment routes
 
 // Serve frontend in production
 if (process.env.NODE_ENV === 'production') {
