@@ -3,6 +3,7 @@ const express = require('express');
 const connectDB = require('./config/db');
 const cors = require('cors');
 const stripe = require("./config/stripe");
+const Order = require("./models/Order");
 const paymentRoutes = require("./routes/paymentRoutes");
 connectDB(); // Call the function to connect to the database
 
@@ -29,25 +30,66 @@ app.post(
         process.env.STRIPE_WEBHOOK_SECRET
       );
     } catch (error) {
-      return res.status(400).send(`Webhook Error: ${error.message}`);
+      console.error("Webhook signature error:", error.message);
+      return res.status(400).send("Invalid webhook signature");
     }
 
-    if (event.type === "checkout.session.completed") {
-      const session = event.data.object;
+    try {
+      if (
+        event.type === "checkout.session.completed" ||
+        event.type === "checkout.session.async_payment_succeeded"
+      ) {
+        const session = event.data.object;
 
-      console.log("Payment successful:", session.id);
+        if (session.payment_status === "paid") {
+          await Order.findOneAndUpdate(
+            {
+              _id: session.metadata.orderId,
+              stripeSessionId: session.id,
+              paymentStatus: "Pending",
+            },
+            {
+              $set: {
+                paymentStatus: "Paid",
+                paymentId: session.payment_intent,
+              },
+            }
+          );
 
-      // Update your MongoDB order here
-      // Example:
-      // await Order.findOneAndUpdate(
-      //   { stripeSessionId: session.id },
-      //   { paymentStatus: "paid" }
-      // );
+          console.log("Payment successful:", session.id);
+        }
+      }
+
+      if (event.type === "checkout.session.expired") {
+        const session = event.data.object;
+
+        await Order.findOneAndUpdate(
+          {
+            _id: session.metadata.orderId,
+            stripeSessionId: session.id,
+            paymentStatus: "Pending",
+          },
+          {
+            $set: {
+              paymentStatus: "Failed",
+            },
+          }
+        );
+
+        console.log("Checkout session expired:", session.id);
+      }
+
+      res.json({ received: true });
+
+    } catch (error) {
+      console.error("Webhook processing error:", error);
+      res.status(500).json({
+        message: "Webhook processing failed",
+      });
     }
-
-    res.json({ received: true });
   }
 );
+
 
 app.use(express.json()); // Middleware to parse JSON bodies
 app.use(express.urlencoded({ extended: true })); // Middleware to parse URL-encoded bodies

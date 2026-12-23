@@ -1,3 +1,4 @@
+
 const mongoose = require("mongoose");
 
 const orderSchema = new mongoose.Schema(
@@ -7,6 +8,7 @@ const orderSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
+
     items: [
       {
         productId: {
@@ -18,7 +20,12 @@ const orderSchema = new mongoose.Schema(
         price: { type: Number, required: true },
       },
     ],
-    totalAmount: { type: Number, required: true },
+
+    totalAmount: {
+      type: Number,
+      required: true,
+    },
+
     address: {
       fullName: { type: String, required: true },
       street: { type: String, required: true },
@@ -26,14 +33,28 @@ const orderSchema = new mongoose.Schema(
       postalCode: { type: String, required: true },
       country: { type: String, required: true },
     },
-    paymentId: { type: String },
+
+    paymentId: {
+      type: String,
+    },
+
+    stripeSessionId: {
+      type: String,
+    },
+
+    paymentStatus: {
+      type: String,
+      enum: ["Pending", "Paid", "Failed"],
+      default: "Pending",
+    },
+
     status: {
       type: String,
       enum: ["Pending", "Shipped", "Delivered"],
       default: "Pending",
     },
   },
-  { timestamps: true },
+  { timestamps: true }
 );
 
 module.exports = mongoose.model("Order", orderSchema);
